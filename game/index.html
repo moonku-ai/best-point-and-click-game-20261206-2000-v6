@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bioskop Terakhir — Bioskop Rex, 1938</title>
+<style>
+  :root {
+    --velvet: #5a1620;
+    --velvet-dark: #3a0e15;
+    --brass: #c9a227;
+    --brass-light: #e8c96a;
+    --amber: #ffb347;
+    --cream: #f2e6c9;
+    --paper: #e8d9b0;
+    --ink: #1c1210;
+    --teal: #123a3a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); }
+  body { font-family: Georgia, 'Times New Roman', serif; color: var(--cream); }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [hidden] { display: none !important; }
+
+  /* ---- HUD (play screen) ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud-top {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 16px;
+    background: linear-gradient(rgba(28,18,16,0.85), rgba(28,18,16,0));
+    font-size: 15px;
+  }
+  #hud-scene { font-weight: bold; color: var(--brass-light); letter-spacing: 0.5px; }
+  #hud-timer { color: var(--cream); }
+  #hud-timer.urgent { color: #ff6b5e; font-weight: bold; }
+  #hud-score { color: var(--amber); font-weight: bold; }
+  #hud-buttons { pointer-events: auto; display: flex; gap: 8px; }
+  .hud-btn {
+    background: rgba(58,14,21,0.9); color: var(--cream);
+    border: 1px solid var(--brass); border-radius: 6px;
+    padding: 6px 10px; font-family: inherit; font-size: 13px; cursor: pointer;
+  }
+  .hud-btn:hover { background: var(--velvet); }
+
+  #objectives {
+    position: absolute; top: 56px; left: 12px; width: 250px;
+    background: rgba(28,18,16,0.82); border: 1px solid var(--brass);
+    border-radius: 8px; padding: 10px 12px; pointer-events: auto;
+  }
+  #objectives h2 { margin: 0 0 6px; font-size: 14px; color: var(--brass-light); }
+  #objectives-count { font-size: 12px; color: var(--amber); margin-bottom: 6px; }
+  #objectives-list { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; }
+  #objectives-list li.done { color: #8a9a7a; text-decoration: line-through; }
+
+  #inventory-bar {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: flex; gap: 8px; align-items: center;
+    background: rgba(28,18,16,0.88); border: 1px solid var(--brass);
+    border-radius: 8px; padding: 8px 12px; pointer-events: auto; max-width: 90vw;
+  }
+  .inv-item {
+    background: var(--velvet); color: var(--cream);
+    border: 1px solid var(--brass); border-radius: 6px;
+    padding: 8px 12px; font-family: inherit; font-size: 13px; cursor: pointer;
+  }
+  .inv-item:hover { background: var(--velvet-dark); }
+  .inv-item.selected { background: var(--brass); color: var(--ink); font-weight: bold; }
+  .inv-empty { font-size: 13px; color: #b8a88a; font-style: italic; }
+
+  #nav-dots {
+    position: absolute; right: 12px; bottom: 12px;
+    display: flex; gap: 6px; pointer-events: auto;
+  }
+  .nav-dot {
+    background: rgba(28,18,16,0.85); color: var(--brass-light);
+    border: 1px solid var(--brass); border-radius: 50%;
+    width: 34px; height: 34px; font-size: 15px; cursor: pointer;
+  }
+  .nav-dot.current { background: var(--brass); color: var(--ink); }
+
+  /* ---- dialogue ---- */
+  #dialogue-box {
+    position: absolute; left: 12px; bottom: 84px; width: 560px; max-width: 72vw;
+    background: rgba(28,18,16,0.92); border: 1px solid var(--brass);
+    border-radius: 8px; padding: 12px 14px; pointer-events: auto;
+  }
+  #dialogue-speaker { font-weight: bold; font-size: 15px; margin-bottom: 4px; }
+  #dialogue-text { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }
+  #dialogue-next {
+    background: var(--brass); color: var(--ink); border: none; border-radius: 5px;
+    padding: 5px 12px; font-family: inherit; font-size: 13px; cursor: pointer; font-weight: bold;
+  }
+
+  #toast {
+    position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+    background: rgba(28,18,16,0.92); border: 1px solid var(--brass);
+    color: var(--cream); border-radius: 8px; padding: 9px 16px;
+    font-size: 14px; pointer-events: none; max-width: 80vw; text-align: center;
+  }
+
+  /* ---- full screens ---- */
+  .screen {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px;
+    background:
+      radial-gradient(ellipse at 50% 30%, rgba(255,179,71,0.14), transparent 60%),
+      linear-gradient(#2a0e0e, #120606);
+  }
+  .screen h1 {
+    font-size: 52px; margin: 0 0 8px; color: var(--brass-light);
+    text-shadow: 0 0 24px rgba(255,179,71,0.45); letter-spacing: 2px;
+  }
+  .screen h2 { font-size: 20px; color: var(--amber); margin: 0 0 20px; font-weight: normal; font-style: italic; }
+  .screen p { max-width: 560px; line-height: 1.6; font-size: 16px; color: var(--cream); }
+  .screen .actions { display: flex; gap: 12px; margin-top: 24px; flex-wrap: wrap; justify-content: center; }
+  .big-btn {
+    background: var(--brass); color: var(--ink); border: none; border-radius: 8px;
+    padding: 13px 26px; font-family: inherit; font-size: 17px; font-weight: bold; cursor: pointer;
+  }
+  .big-btn:hover { background: var(--brass-light); }
+  .ghost-btn {
+    background: transparent; color: var(--cream); border: 1px solid var(--brass);
+    border-radius: 8px; padding: 13px 22px; font-family: inherit; font-size: 16px; cursor: pointer;
+  }
+  .ghost-btn:hover { background: var(--velvet); }
+  .howto-list { text-align: left; max-width: 560px; font-size: 15px; line-height: 1.7; }
+  #victory-breakdown { text-align: left; font-size: 15px; line-height: 1.7; list-style: none; padding: 0; }
+  #victory-score { font-size: 26px; color: var(--amber); font-weight: bold; }
+  .marquee {
+    border: 2px solid var(--brass); border-radius: 8px; padding: 6px 18px;
+    color: var(--brass-light); letter-spacing: 3px; font-size: 13px; margin-bottom: 18px;
+  }
+  @media (max-width: 760px) {
+    .screen h1 { font-size: 34px; }
+    #objectives { width: 190px; font-size: 12px; }
+    #dialogue-box { width: calc(100vw - 24px); bottom: 96px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Bioskop Terakhir: game point and click di Bioskop Rex tahun 1938"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<!-- HUD -->
+<div id="hud" hidden>
+  <div id="hud-top">
+    <span id="hud-scene">Lobi</span>
+    <span id="hud-timer">Tengah malam: 15:00</span>
+    <span id="hud-score">Skor 0</span>
+    <span id="hud-buttons">
+      <button class="hud-btn" id="btn-hint" title="Petunjuk (H)">💡 Petunjuk</button>
+      <button class="hud-btn" id="btn-save" title="Simpan">💾 Simpan</button>
+      <button class="hud-btn" id="btn-mute" title="Suara (M)">🔊 Suara: Nyala</button>
+      <button class="hud-btn" id="btn-pause" title="Jeda (Esc)">⏸ Jeda</button>
+    </span>
+  </div>
+  <div id="objectives">
+    <h2>Tujuan malam ini</h2>
+    <div id="objectives-count">0/13 tujuan</div>
+    <ul id="objectives-list"></ul>
+  </div>
+  <div id="dialogue-box" hidden>
+    <div id="dialogue-speaker"></div>
+    <p id="dialogue-text"></p>
+    <button id="dialogue-next">Lanjut ▸</button>
+  </div>
+  <div id="toast" hidden></div>
+  <div id="inventory-bar"><div id="inventory-strip" style="display:contents"></div></div>
+  <div id="nav-dots"></div>
+</div>
+
+<!-- Title -->
+<div class="screen" id="screen-title">
+  <div class="marquee">★ BIOSKOP REX ★ SEJAK 1938 ★</div>
+  <h1>Bioskop Terakhir</h1>
+  <h2>Malam terakhir Bioskop Rex — satu film, sebelum tengah malam.</h2>
+  <p>Nara, 17 tahun, cucu sang proyeksionis, harus memutar film terakhir
+  "Senja di Pelabuhan" sebelum bioskop kesayangannya ditutup selamanya.
+  Proyektornya mogok, reel filmnya terkunci di gudang, dan kucing bioskop
+  sedang lapar. Klik benda dan orang di adegan, gabungkan barang di tas,
+  dan bicara dengan semua orang — mereka mengingat apa yang kau lakukan.</p>
+  <div class="actions">
+    <button class="big-btn" id="btn-play">▶ Mulai Malam Terakhir</button>
+    <button class="ghost-btn" id="btn-howto">Cara Main</button>
+    <button class="ghost-btn" id="btn-continue" hidden>Lanjutkan Simpanan</button>
+  </div>
+</div>
+
+<!-- How to play -->
+<div class="screen" id="screen-howto" hidden>
+  <h1>Cara Main</h1>
+  <div class="howto-list">
+    <p>🖱️ <b>Klik</b> benda atau orang — Nara berjalan ke sana dulu, baru beraksi.</p>
+    <p>🎒 <b>Tas:</b> klik satu barang, lalu klik barang lain untuk menggabungkannya.</p>
+    <p>💬 <b>Bicara</b> dengan semua orang. Mereka mengingat bantuanmu — dan membalasnya.</p>
+    <p>🎯 <b>Tujuan</b> di kiri atas menunjukkan 13 langkah menuju pemutaran film.</p>
+    <p>⏰ <b>Tengah malam</b> adalah batasnya. Selesaikan sebelum jam 00:00 untuk bonus waktu.</p>
+    <p>⌨️ <b>H</b> petunjuk · <b>Esc</b> jeda · <b>M</b> suara · <b>Spasi</b> lanjut dialog.</p>
+  </div>
+  <div class="actions">
+    <button class="big-btn" id="btn-howto-back">← Kembali</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div class="screen" id="screen-pause" hidden>
+  <h1>Jeda</h1>
+  <h2>Filmnya menunggu. Rex tidak ke mana-mana — malam ini saja.</h2>
+  <div class="actions">
+    <button class="big-btn" id="btn-resume">▶ Lanjutkan</button>
+    <button class="ghost-btn" id="btn-restart">↺ Mulai dari Awal</button>
+    <button class="ghost-btn" id="btn-quit">Menu Utama</button>
+  </div>
+</div>
+
+<!-- Victory -->
+<div class="screen" id="screen-victory" hidden>
+  <div class="marquee">★ FILM TERAKHIR DIPUTAR ★</div>
+  <h1>Senja di Pelabuhan</h1>
+  <h2>Layar menyala. Bioskop Rex hidup sekali lagi — untuk terakhir kalinya.</h2>
+  <p id="victory-score">Skor akhir: 0</p>
+  <ul id="victory-breakdown"></ul>
+  <div class="actions">
+    <button class="big-btn" id="btn-victory-restart">↺ Main Lagi</button>
+    <button class="ghost-btn" id="btn-victory-title">Menu Utama</button>
+  </div>
+</div>
+
+<!-- Time out -->
+<div class="screen" id="screen-timeout" hidden>
+  <h1>Tengah Malam</h1>
+  <h2>Lampu Rex padam satu per satu... tapi ceritanya belum selesai.</h2>
+  <p id="timeout-score">Skor: 0</p>
+  <div class="actions">
+    <button class="big-btn" id="btn-timeout-retry">↺ Coba Lagi</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
